@@ -10,6 +10,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -28,7 +29,12 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.recyclerview.widget.ItemTouchHelper;
 
 public class RecordAndPlay extends AppCompatActivity {
     boolean New_Action_Created = false;
@@ -41,7 +47,6 @@ public class RecordAndPlay extends AppCompatActivity {
     int current_frame = 0;
     Button gripper;
     String ip;
-    LinearLayout linearLayout;
     Button loadAction;
     Button motor1;
     Button motor2;
@@ -73,6 +78,9 @@ public class RecordAndPlay extends AppCompatActivity {
     TextView tv_motorNum;
     TextView tv_title;
     private List<String> frameNames = new ArrayList<>();  // Add this new variable to store frame names
+    private RecyclerView recyclerView;
+    private FrameAdapter frameAdapter;
+    private int frameCounter = 0;  // Add this at class level with other variables
 
     /* access modifiers changed from: protected */
     @SuppressLint({"ClickableViewAccessibility"})
@@ -89,10 +97,8 @@ public class RecordAndPlay extends AppCompatActivity {
         this.gripper = (Button) findViewById(R.id.bt_gripper);
         this.neutral = (Button) findViewById(R.id.bt_neutral);
         this.motorAngle = (SeekBar) findViewById(R.id.sb_motorAngle);
-        this.scrollView = (HorizontalScrollView) findViewById(R.id.sv_frameList);
-        this.linearLayout = (LinearLayout) findViewById(R.id.ll_frames);
+        this.recyclerView = (RecyclerView) findViewById(R.id.rv_frameList);
         this.tv_title = (TextView) findViewById(R.id.tv_title);
-        this.linearLayout.setOrientation(LinearLayout.HORIZONTAL);
         this.tv_motorNum = (TextView) findViewById(R.id.tv_motorNumber);
         this.ip = getIntent().getStringExtra("ip_add");
         this.robot.openTcp(this.ip);
@@ -161,6 +167,78 @@ public class RecordAndPlay extends AppCompatActivity {
         findViewById(R.id.bt_motor4).setOnClickListener(this::onMotor4Click);
         findViewById(R.id.bt_motor5).setOnClickListener(this::onMotor5Click);
         findViewById(R.id.bt_gripper).setOnClickListener(this::onGripperClick);
+
+        // Setup RecyclerView
+        recyclerView.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
+        frameAdapter = new FrameAdapter();
+        recyclerView.setAdapter(frameAdapter);
+        
+        // Setup drag and drop with long press
+        ItemTouchHelper.Callback callback = new ItemTouchHelper.SimpleCallback(
+            ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT, 0) {
+            
+            private boolean isDragging = false;
+            
+            @Override
+            public boolean isLongPressDragEnabled() {
+                return true;
+            }
+            
+            @Override
+            public boolean onMove(@NonNull RecyclerView recyclerView,
+                                @NonNull RecyclerView.ViewHolder viewHolder,
+                                @NonNull RecyclerView.ViewHolder target) {
+                int fromPosition = viewHolder.getAdapterPosition();
+                int toPosition = target.getAdapterPosition();
+                
+                if (fromPosition == 0 || toPosition == 0) {
+                    Toast.makeText(RecordAndPlay.this, "Cannot move neutral frame", Toast.LENGTH_SHORT).show();
+                    return false;
+                }
+                
+                // Swap frames in action list
+                Frame temp = action.get(fromPosition);
+                action.set(fromPosition, action.get(toPosition));
+                action.set(toPosition, temp);
+                
+                // Swap frame names
+                String tempName = frameNames.get(fromPosition);
+                frameNames.set(fromPosition, frameNames.get(toPosition));
+                frameNames.set(toPosition, tempName);
+                
+                // Update current frame index if needed
+                if (current_frame == fromPosition) {
+                    current_frame = toPosition;
+                } else if (current_frame == toPosition) {
+                    current_frame = fromPosition;
+                }
+                
+                frameAdapter.notifyItemMoved(fromPosition, toPosition);
+                return true;
+            }
+            
+            @Override
+            public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {
+                // Not used
+            }
+            
+            @Override
+            public void onSelectedChanged(RecyclerView.ViewHolder viewHolder, int actionState) {
+                super.onSelectedChanged(viewHolder, actionState);
+                isDragging = actionState == ItemTouchHelper.ACTION_STATE_DRAG;
+            }
+            
+            @Override
+            public void clearView(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
+                super.clearView(recyclerView, viewHolder);
+                if (isDragging) {
+                    frameAdapter.notifyDataSetChanged();
+                    isDragging = false;
+                }
+            }
+        };
+        
+        new ItemTouchHelper(callback).attachToRecyclerView(recyclerView);
     }
 
     // Separate click methods
@@ -404,144 +482,71 @@ public class RecordAndPlay extends AppCompatActivity {
     }
 
     public void newAction_on_click(View view) {
-        if (!this.New_Action_Created) {
-            AlertDialog.Builder builder = new AlertDialog.Builder(this);
-            builder.setTitle((CharSequence) "Action Name");
-            final EditText input = new EditText(this);
-            input.setInputType(1);
-            builder.setView((View) input);
-            builder.setPositiveButton((CharSequence) "Create", (DialogInterface.OnClickListener) new DialogInterface.OnClickListener() {
-                public void onClick(DialogInterface dialog, int which) {
-                    RecordAndPlay.this.action_name = input.getText().toString();
-                    TextView textView = RecordAndPlay.this.tv_title;
-                    textView.setText("title:" + RecordAndPlay.this.action_name);
-                    RecordAndPlay.this.action.clear();
-                    RecordAndPlay.this.frameNames.clear();  // Clear frame names
-                    RecordAndPlay.this.frameNames.add("N");  // Add neutral frame name
-                    RecordAndPlay.this.action.add(new Frame(RecordAndPlay.this.RoboticArm.Neutral_Positions));
-                    RecordAndPlay.this.action.get(0).duration = 1.0d;
-                    RecordAndPlay.this.action.get(0).pause = 1.0d;
-                    RecordAndPlay.this.add_neutral_frame_to_scroll_view();
-                    RecordAndPlay.this.New_Action_Created = true;
-                    Toast.makeText(RecordAndPlay.this, "New Action created", Toast.LENGTH_SHORT).show();
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle("New Action");
+        final EditText input = new EditText(this);
+        input.setHint("Enter action name");
+        builder.setView(input);
+        
+        builder.setPositiveButton("Create", new DialogInterface.OnClickListener() {
+            public void onClick(DialogInterface dialog, int which) {
+                action_name = input.getText().toString().trim();
+                if (action_name.isEmpty()) {
+                    action_name = "New Action";
                 }
-            });
-            builder.show();
-            return;
-        }
-        Toast.makeText(this, "New Action already created", Toast.LENGTH_SHORT).show();
+                tv_title.setText("Title: " + action_name);
+                action.clear();
+                frameNames.clear();
+                frameCounter = 0;  // Reset frame counter
+                frameAdapter.notifyDataSetChanged();
+                
+                // Add default neutral frame
+                Frame neutralFrame = new Frame(6);
+                Arrays.fill(neutralFrame.positions, 180.0d);  // Set neutral positions
+                action.add(neutralFrame);
+                frameNames.add("N");
+                frameAdapter.notifyItemInserted(0);
+                recyclerView.scrollToPosition(0);
+                
+                New_Action_Created = true;
+            }
+        });
+        builder.setNegativeButton("Cancel", null);
+        builder.show();
     }
 
     public void newFrame_on_click(View view) {
         if (!this.New_Action_Created) {
             Toast.makeText(this, "Create a new Action!", Toast.LENGTH_SHORT).show();
-        } else if (this.Previous_Frame_Recorded) {
-            this.p1 = 180;
-            this.p2 = 180;
-            this.p3 = 180;
-            this.p4 = 180;
-            this.p5 = 180;
-            this.p6 = 180;
-            this.motorAngle.setProgress(180);
-            this.current_frame++;
-            Button button = new Button(this);
-            button.setText("N");
-            button.setId(this.current_frame);
-            button.setBackground(getDrawable(R.drawable.framelist_button_background));
-            button.setTextColor(getColor(R.color.buttonTextColor));
-            button.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View view) {
-                    RecordAndPlay.this.edit_frame(view);
-                }
-            });
-            this.linearLayout.addView(button);
-            this.scrollView.scrollTo(this.linearLayout.getRight(), 0);
-            this.Previous_Frame_Recorded = false;
-        } else {
-            Toast.makeText(this, "Record the frame!", Toast.LENGTH_SHORT).show();
+            return;
         }
-        this.action.add(new Frame(new double[]{(double) this.p1, (double) this.p2, (double) this.p3, (double) this.p4, (double) this.p5, (double) this.p6}));
-        this.action.get(this.current_frame).duration = 1.0d;
-        this.action.get(this.current_frame).pause = 1.0d;
-        this.Previous_Frame_Recorded = true;
-    }
-
-    public void add_neutral_frame_to_scroll_view() {
-        Button button = new Button(this);
-        button.setBackground(getDrawable(R.drawable.framelist_button_background));
-        button.setTextColor(getColor(R.color.buttonTextColor));
-        button.setText("N");
-        button.setId(this.current_frame);
-        button.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View view) {
-                RecordAndPlay.this.edit_frame(view);
-            }
-        });
-        button.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override
-            public boolean onLongClick(View view) {
-                deleteFrame(view.getId());
-                return true;
-            }
-        });
-        this.linearLayout.addView(button);
+        
+        // For neutral frame
+        Frame frame = new Frame(6);
+        Arrays.fill(frame.positions, 180.0d);  // Set neutral positions
+        action.add(frame);
+        frameNames.add("N");  // Always name it as "N"
+        frameAdapter.notifyItemInserted(action.size() - 1);
+        recyclerView.scrollToPosition(action.size() - 1);
         Toast.makeText(this, "Neutral frame added", Toast.LENGTH_SHORT).show();
     }
 
-    private void deleteFrame(int frameId) {
+    private void confirmDeleteFrame(int frameId) {
         if (frameId == 0) {
             Toast.makeText(this, "Cannot delete neutral frame", Toast.LENGTH_SHORT).show();
             return;
         }
-        
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Frame Options");
-        String[] options = {"Delete Frame", "Move Left", "Move Right", "Edit Name"};
-        builder.setItems(options, new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialog, int which) {
-                switch (which) {
-                    case 0: // Delete
-                        confirmDeleteFrame(frameId);
-                        break;
-                    case 1: // Move Left
-                        moveFrameLeft(frameId);
-                        break;
-                    case 2: // Move Right
-                        moveFrameRight(frameId);
-                        break;
-                    case 3: // Edit Name
-                        editFrameName(frameId);
-                        break;
-                }
-            }
-        });
-        builder.show();
-    }
 
-    private void confirmDeleteFrame(int frameId) {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("Delete Frame");
         builder.setMessage("Are you sure you want to delete this frame?");
         builder.setPositiveButton("Yes", new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface dialog, int which) {
-                // Remove the frame from action list
                 action.remove(frameId);
-                // Remove the frame name
                 frameNames.remove(frameId);
-                // Remove the button from layout
-                View buttonToRemove = linearLayout.findViewById(frameId);
-                if (buttonToRemove != null) {
-                    linearLayout.removeView(buttonToRemove);
-                }
-                // Update remaining frame IDs
-                for (int i = frameId + 1; i < linearLayout.getChildCount(); i++) {
-                    View child = linearLayout.getChildAt(i);
-                    if (child instanceof Button) {
-                        child.setId(i - 1);
-                    }
-                }
+                frameAdapter.notifyItemRemoved(frameId);
+                frameAdapter.notifyItemRangeChanged(frameId, action.size());
                 current_frame--;
                 Toast.makeText(RecordAndPlay.this, "Frame deleted", Toast.LENGTH_SHORT).show();
             }
@@ -550,46 +555,15 @@ public class RecordAndPlay extends AppCompatActivity {
         builder.show();
     }
 
-    private void moveFrameLeft(int frameId) {
-        if (frameId <= 1) { // Can't move neutral frame or first frame left
-            Toast.makeText(this, "Cannot move frame left", Toast.LENGTH_SHORT).show();
-            return;
+    private void changeFrameDirection(int frameId) {
+        Frame frame = action.get(frameId);
+        double[] newPositions = new double[frame.positions.length];
+        for (int i = 0; i < frame.positions.length; i++) {
+            newPositions[i] = 300 - frame.positions[i];
         }
-
-        // Swap frames in action list
-        Frame temp = action.get(frameId);
-        action.set(frameId, action.get(frameId - 1));
-        action.set(frameId - 1, temp);
-
-        // Swap frame names
-        String tempName = frameNames.get(frameId);
-        frameNames.set(frameId, frameNames.get(frameId - 1));
-        frameNames.set(frameId - 1, tempName);
-
-        // Update UI
-        update_scrollView_frames();
-        Toast.makeText(this, "Frame moved left", Toast.LENGTH_SHORT).show();
-    }
-
-    private void moveFrameRight(int frameId) {
-        if (frameId == 0 || frameId >= action.size() - 1) { // Can't move neutral frame or last frame right
-            Toast.makeText(this, "Cannot move frame right", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        // Swap frames in action list
-        Frame temp = action.get(frameId);
-        action.set(frameId, action.get(frameId + 1));
-        action.set(frameId + 1, temp);
-
-        // Swap frame names
-        String tempName = frameNames.get(frameId);
-        frameNames.set(frameId, frameNames.get(frameId + 1));
-        frameNames.set(frameId + 1, tempName);
-
-        // Update UI
-        update_scrollView_frames();
-        Toast.makeText(this, "Frame moved right", Toast.LENGTH_SHORT).show();
+        frame.positions = newPositions;
+        frameAdapter.notifyItemChanged(frameId);
+        Toast.makeText(this, "Direction reversed", Toast.LENGTH_SHORT).show();
     }
 
     private void editFrameName(int frameId) {
@@ -600,7 +574,6 @@ public class RecordAndPlay extends AppCompatActivity {
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("Edit Frame Name");
-
         final EditText input = new EditText(this);
         input.setText(frameNames.get(frameId));
         builder.setView(input);
@@ -611,8 +584,7 @@ public class RecordAndPlay extends AppCompatActivity {
                 String newName = input.getText().toString().trim();
                 if (!newName.isEmpty()) {
                     frameNames.set(frameId, newName);
-                    Button frameButton = (Button)linearLayout.findViewById(frameId);
-                    frameButton.setText(newName);
+                    frameAdapter.notifyItemChanged(frameId);
                     Toast.makeText(RecordAndPlay.this, "Frame name updated", Toast.LENGTH_SHORT).show();
                 }
             }
@@ -741,35 +713,7 @@ public class RecordAndPlay extends AppCompatActivity {
     }
 
     public void update_scrollView_frames() {
-        if (this.linearLayout.getChildCount() > 0) {
-            this.linearLayout.removeAllViews();
-        }
-        this.current_frame = this.action.size() - 1;
-        for (int i = 0; i < this.action.size(); i++) {
-            Button button = new Button(this);
-            if (i == 0) {
-                button.setText("N");
-            } else {
-                button.setText(frameNames.get(i));
-            }
-            button.setId(i);
-            button.setBackground(getDrawable(R.drawable.framelist_button_background));
-            button.setTextColor(getColor(R.color.buttonTextColor));
-            button.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View view) {
-                    RecordAndPlay.this.edit_frame(view);
-                }
-            });
-            button.setOnLongClickListener(new View.OnLongClickListener() {
-                @Override
-                public boolean onLongClick(View view) {
-                    deleteFrame(view.getId());
-                    return true;
-                }
-            });
-            this.linearLayout.addView(button);
-        }
-        this.New_Action_Created = true;
+        frameAdapter.notifyDataSetChanged();
     }
 
     public List<Frame> get_action_from_string(String str) {
@@ -824,58 +768,21 @@ public class RecordAndPlay extends AppCompatActivity {
     public void recordFrame_on_click(View view) {
         if (!this.New_Action_Created) {
             Toast.makeText(this, "Create a new Action!", Toast.LENGTH_SHORT).show();
-        } else if (this.Previous_Frame_Recorded) {
-            // Show dialog to get frame name
-            AlertDialog.Builder builder = new AlertDialog.Builder(this);
-            builder.setTitle("Frame Name");
-            final EditText input = new EditText(this);
-            input.setHint("Enter frame name");
-            builder.setView(input);
-
-            builder.setPositiveButton("Record", new DialogInterface.OnClickListener() {
-                @Override
-                public void onClick(DialogInterface dialog, int which) {
-                    String frameName = input.getText().toString().trim();
-                    if (frameName.isEmpty()) {
-                        frameName = "frame " + (current_frame + 1);
-                    }
-                    
-                    current_frame++;
-                    frameNames.add(frameName);  // Store the frame name
-                    Button button = new Button(RecordAndPlay.this);
-                    button.setText(frameName);
-                    button.setId(current_frame);
-                    button.setBackground(getDrawable(R.drawable.framelist_button_background));
-                    button.setTextColor(getColor(R.color.buttonTextColor));
-                    button.setOnClickListener(new View.OnClickListener() {
-                        public void onClick(View view) {
-                            RecordAndPlay.this.edit_frame(view);
-                        }
-                    });
-                    button.setOnLongClickListener(new View.OnLongClickListener() {
-                        @Override
-                        public boolean onLongClick(View view) {
-                            deleteFrame(view.getId());
-                            return true;
-                        }
-                    });
-                    linearLayout.addView(button);
-                    scrollView.scrollTo(linearLayout.getRight(), 0);
-                    Previous_Frame_Recorded = false;
-                    Toast.makeText(RecordAndPlay.this, "Frame recorded", Toast.LENGTH_SHORT).show();
-                    
-                    // Add the frame to action list
-                    action.add(new Frame(new double[]{(double) p1, (double) p2, (double) p3, (double) p4, (double) p5, (double) p6}));
-                    action.get(current_frame).duration = 1.0d;
-                    action.get(current_frame).pause = 1.0d;
-                    Previous_Frame_Recorded = true;
-                }
-            });
-            builder.setNegativeButton("Cancel", null);
-            builder.show();
-        } else {
-            Toast.makeText(this, "Record the frame!", Toast.LENGTH_SHORT).show();
+            return;
         }
+        
+        frameCounter++;
+        Frame frame = new Frame(6);
+        frame.positions[0] = p1;
+        frame.positions[1] = p2;
+        frame.positions[2] = p3;
+        frame.positions[3] = p4;
+        frame.positions[4] = p5;
+        frame.positions[5] = p6;
+        action.add(frame);
+        frameNames.add("Frame " + frameCounter);
+        frameAdapter.notifyItemInserted(action.size() - 1);
+        recyclerView.scrollToPosition(action.size() - 1);
     }
 
     public void playAction_on_click(View view) {
@@ -984,14 +891,120 @@ public class RecordAndPlay extends AppCompatActivity {
     }
 
     public void delete_on_click(View view) {
-        if (this.linearLayout.getChildCount() > 0) {
-            this.linearLayout.removeAllViews();
-        }
-        this.action.clear();
-        this.current_frame = 0;
-        this.tv_title.setText("title:");
-        this.New_Action_Created = false;
-        this.frameNames.clear();  // Clear frame names
+        action.clear();
+        frameNames.clear();
+        frameCounter = 0;  // Reset frame counter
+        frameAdapter.notifyDataSetChanged();
+        
+        // Add neutral frame
+        Frame neutralFrame = new Frame(6);
+        Arrays.fill(neutralFrame.positions, 180.0d);  // Set neutral positions
+        action.add(neutralFrame);
+        frameNames.add("N");
+        frameAdapter.notifyItemInserted(0);
+        recyclerView.scrollToPosition(0);
+        
         Toast.makeText(this, "Frame list cleared", Toast.LENGTH_SHORT).show();
+    }
+
+    private class FrameAdapter extends RecyclerView.Adapter<FrameAdapter.FrameViewHolder> {
+        class FrameViewHolder extends RecyclerView.ViewHolder {
+            Button frameButton;
+            
+            FrameViewHolder(View itemView) {
+                super(itemView);
+                frameButton = (Button) itemView;
+            }
+        }
+        
+        @NonNull
+        @Override
+        public FrameViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            Button frameButton = new Button(parent.getContext());
+            frameButton.setTextSize(10);
+            frameButton.setTextColor(getResources().getColor(R.color.buttonTextColor));
+            frameButton.setBackgroundResource(R.drawable.framelist_button_background);
+            
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            params.setMargins(8, 4, 8, 4);
+            frameButton.setLayoutParams(params);
+            
+            return new FrameViewHolder(frameButton);
+        }
+        
+        @Override
+        public void onBindViewHolder(@NonNull FrameViewHolder holder, int position) {
+            final int frameId = position;
+            String frameName = frameNames.get(position);
+            holder.frameButton.setText(frameName);
+            
+            // Single click to select frame
+            holder.frameButton.setOnClickListener(new DoubleClickListener() {
+                @Override
+                public void onSingleClick(View v) {
+                    current_frame = frameId;
+                    Frame frame = action.get(frameId);
+                    p1 = (int) frame.positions[0];
+                    p2 = (int) frame.positions[1];
+                    p3 = (int) frame.positions[2];
+                    p4 = (int) frame.positions[3];
+                    p5 = (int) frame.positions[4];
+                    p6 = (int) frame.positions[5];
+                    robot.writeDegreesSyncAxMx(RoboticArm.IDs, RoboticArm.MotorTypes, 
+                        frame.positions, RoboticArm.Neutral_RPMs, RoboticArm.Baudrate);
+                }
+
+                @Override
+                public void onDoubleClick(View v) {
+                    if (frameId == 0) {
+                        Toast.makeText(RecordAndPlay.this, "Cannot modify neutral frame", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    AlertDialog.Builder builder = new AlertDialog.Builder(RecordAndPlay.this);
+                    builder.setTitle("Frame Options");
+                    String[] options = {"Delete Frame", "Rename Frame"};
+                    builder.setItems(options, (dialog, which) -> {
+                        switch (which) {
+                            case 0:
+                                RecordAndPlay.this.confirmDeleteFrame(frameId);
+                                break;
+                            case 1:
+                                RecordAndPlay.this.editFrameName(frameId);
+                                break;
+                        }
+                    });
+                    builder.show();
+                }
+            });
+        }
+        
+        @Override
+        public int getItemCount() {
+            return action.size();
+        }
+    }
+
+    // Helper class for detecting double taps
+    public abstract class DoubleClickListener implements View.OnClickListener {
+        private static final long DOUBLE_CLICK_TIME_DELTA = 300; // milliseconds
+        private long lastClickTime = 0;
+
+        @Override
+        public void onClick(View v) {
+            long clickTime = System.currentTimeMillis();
+            if (clickTime - lastClickTime < DOUBLE_CLICK_TIME_DELTA) {
+                onDoubleClick(v);
+                lastClickTime = 0;
+            } else {
+                onSingleClick(v);
+            }
+            lastClickTime = clickTime;
+        }
+
+        public abstract void onSingleClick(View v);
+        public abstract void onDoubleClick(View v);
     }
 }
