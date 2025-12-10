@@ -2,7 +2,6 @@ package com.example.roboticarm;
 
 import android.os.AsyncTask;
 import android.util.Log;
-
 import java.io.UnsupportedEncodingException;
 import java.lang.reflect.Array;
 import java.util.ArrayList;
@@ -10,7 +9,17 @@ import java.util.Arrays;
 import java.util.List;
 
 public class RobotCom {
-    public Long[] BAUDRATES = {2000000L, 1000000L, 500000L, 222222L, 117647L, 100000L, 57142L, 9615L};
+
+    public Long[] BAUDRATES = {
+        2000000L,
+        1000000L,
+        500000L,
+        222222L,
+        117647L,
+        100000L,
+        57142L,
+        9615L,
+    };
     public byte[] LatestReceivedBytes = new byte[512];
     public MotorTypes MOTORTYPES = new MotorTypes();
     public boolean checkLatest;
@@ -18,6 +27,7 @@ public class RobotCom {
     public String serverip;
 
     public class MotorTypes {
+
         public byte AX12 = 0;
         public byte AX18 = 1;
         public byte MX106 = 4;
@@ -25,21 +35,24 @@ public class RobotCom {
         public byte MX64 = 3;
         public byte XL320 = 5;
 
-        public MotorTypes() {
-        }
+        public MotorTypes() {}
     }
 
     public class ConnectTask extends AsyncTask<String, String, TcpClient> {
-        public ConnectTask() {
-        }
+
+        public ConnectTask() {}
 
         /* access modifiers changed from: protected */
         public TcpClient doInBackground(String... message) {
-            RobotCom.this.mTcpClient = new TcpClient(new TcpClient.OnMessageReceived() {
-                public void messageReceived(String message) {
-                    ConnectTask.this.publishProgress(new String[]{message});
+            RobotCom.this.mTcpClient = new TcpClient(
+                new TcpClient.OnMessageReceived() {
+                    public void messageReceived(String message) {
+                        ConnectTask.this.publishProgress(
+                            new String[] { message }
+                        );
+                    }
                 }
-            });
+            );
             RobotCom.this.mTcpClient.SERVER_IP = RobotCom.this.serverip;
             RobotCom.this.mTcpClient.SERVER_PORT = 7777;
             RobotCom.this.mTcpClient.run();
@@ -55,29 +68,43 @@ public class RobotCom {
 
     public void openTcp(String ip) {
         this.serverip = ip;
-        new ConnectTask().execute(new String[]{""});
+        new ConnectTask().execute(new String[] { "" });
     }
 
     public class sendMessageBytes extends AsyncTask<byte[], Void, String> {
-        public sendMessageBytes() {
-        }
+
+        public sendMessageBytes() {}
 
         /* access modifiers changed from: protected */
         public String doInBackground(byte[]... params) {
             try {
-                RobotCom.this.mTcpClient.sendMessage(params[0]);
-                Log.d("LUCI_Tx", "" + Arrays.toString(params[0]));
+                byte[] packet = params[0];
+                Log.d("LUCI_Tx", "Sending packet: " + bytesToHex(packet));
+                Log.d("LUCI_Tx", "Packet length: " + packet.length);
+                Log.d("LUCI_Tx", "Raw bytes: " + Arrays.toString(packet));
+
+                if (
+                    RobotCom.this.mTcpClient != null &&
+                    RobotCom.this.mTcpClient.sWriter != null
+                ) {
+                    RobotCom.this.mTcpClient.sendMessage(packet);
+                    Log.d("LUCI_Tx", "Packet sent successfully");
+                } else {
+                    Log.e("LUCI_Tx", "TCP client or writer is null!");
+                    return "Failed - TCP client null";
+                }
                 return "Executed";
             } catch (Exception e) {
-                Log.e("SOCKET", "exception", e);
-                return "Executed";
+                Log.e("SOCKET", "Exception sending packet", e);
+                return "Failed - " + e.getMessage();
             }
         }
     }
 
-    public class sendAndReceiveMessageBytes extends AsyncTask<byte[], Void, String> {
-        public sendAndReceiveMessageBytes() {
-        }
+    public class sendAndReceiveMessageBytes
+        extends AsyncTask<byte[], Void, String> {
+
+        public sendAndReceiveMessageBytes() {}
 
         /* access modifiers changed from: protected */
         public String doInBackground(byte[]... params) {
@@ -109,31 +136,63 @@ public class RobotCom {
     }
 
     public byte[] getLHbytes(int x) {
-        return new byte[]{(byte) (x & 255), (byte) ((x >> 8) & 255)};
+        return new byte[] { (byte) (x & 255), (byte) ((x >> 8) & 255) };
     }
 
-    public void setWheelModeSyncAxMx(byte[] ids, byte[] motortypes, long baudRate) {
-        byte[][] datas = (byte[][]) Array.newInstance(byte.class, new int[]{ids.length, 4});
+    public void setWheelModeSyncAxMx(
+        byte[] ids,
+        byte[] motortypes,
+        long baudRate
+    ) {
+        byte[][] datas = (byte[][]) Array.newInstance(
+            byte.class,
+            new int[] { ids.length, 4 }
+        );
         for (int i = 0; i < ids.length; i++) {
-            if (motortypes[i] == this.MOTORTYPES.AX12 || motortypes[i] == this.MOTORTYPES.AX18) {
+            if (
+                motortypes[i] == this.MOTORTYPES.AX12 ||
+                motortypes[i] == this.MOTORTYPES.AX18
+            ) {
                 datas[i][0] = 0;
                 datas[i][1] = 0;
                 datas[i][2] = 0;
                 datas[i][3] = 0;
-            } else if (motortypes[i] == this.MOTORTYPES.MX28 || motortypes[i] == this.MOTORTYPES.MX64 || motortypes[i] == this.MOTORTYPES.MX106) {
+            } else if (
+                motortypes[i] == this.MOTORTYPES.MX28 ||
+                motortypes[i] == this.MOTORTYPES.MX64 ||
+                motortypes[i] == this.MOTORTYPES.MX106
+            ) {
                 datas[i][0] = 0;
                 datas[i][1] = 0;
                 datas[i][2] = 0;
                 datas[i][3] = 0;
             }
         }
-        new sendMessageBytes().execute(new byte[][]{LUCI_createPacket(254, 0, LUCI_WriteUARTPacket(baudRate, syncWriteAxMxPacket(4, 6, ids, datas)), (byte[]) null)});
+        new sendMessageBytes().execute(
+            new byte[][] {
+                LUCI_createPacket(
+                    254,
+                    0,
+                    LUCI_WriteUARTPacket(
+                        baudRate,
+                        syncWriteAxMxPacket(4, 6, ids, datas)
+                    ),
+                    (byte[]) null
+                ),
+            }
+        );
     }
 
     /* access modifiers changed from: protected */
-    public byte[] LuciSingleReadUartPacket(int baudRate, byte bytes2Read, byte[] uartPacket) {
+    public byte[] LuciSingleReadUartPacket(
+        int baudRate,
+        byte bytes2Read,
+        byte[] uartPacket
+    ) {
         byte[] RUPacket = new byte[(uartPacket.length + 6)];
-        int baudrate = Arrays.asList(this.BAUDRATES).indexOf(Long.valueOf((long) baudRate));
+        int baudrate = Arrays.asList(this.BAUDRATES).indexOf(
+            Long.valueOf((long) baudRate)
+        );
         RUPacket[0] = 0;
         RUPacket[1] = (byte) baudrate;
         RUPacket[2] = 1;
@@ -145,13 +204,21 @@ public class RobotCom {
     }
 
     /* access modifiers changed from: protected */
-    public byte[] LuciSyncReadUartPacket(int baudRate, byte numMotors, byte ComType, byte[] bytes2Read, List<byte[]> uartPackets) {
+    public byte[] LuciSyncReadUartPacket(
+        int baudRate,
+        byte numMotors,
+        byte ComType,
+        byte[] bytes2Read,
+        List<byte[]> uartPackets
+    ) {
         int RUPacketLength = 0;
         for (int k = 0; k < numMotors; k++) {
             RUPacketLength = RUPacketLength + 2 + uartPackets.get(k).length;
         }
         byte[] RUPacket = new byte[(RUPacketLength + 4)];
-        int baudrate = Arrays.asList(this.BAUDRATES).indexOf(Long.valueOf((long) baudRate));
+        int baudrate = Arrays.asList(this.BAUDRATES).indexOf(
+            Long.valueOf((long) baudRate)
+        );
         RUPacket[0] = 1;
         RUPacket[1] = (byte) baudrate;
         RUPacket[2] = numMotors;
@@ -162,7 +229,13 @@ public class RobotCom {
             RUPacket[j] = bytes2Read[i];
             int j3 = j2 + 1;
             RUPacket[j2] = (byte) uartPackets.get(i).length;
-            System.arraycopy(uartPackets.get(i), 0, RUPacket, j3, uartPackets.get(i).length);
+            System.arraycopy(
+                uartPackets.get(i),
+                0,
+                RUPacket,
+                j3,
+                uartPackets.get(i).length
+            );
             j = j3 + uartPackets.get(i).length;
         }
         return RUPacket;
@@ -177,11 +250,22 @@ public class RobotCom {
             uartPackets.add(readPacketAxMx(bArr[k]));
             bytes2Read[k] = 26;
         }
-        byte[] luciuartpacket = LuciSyncReadUartPacket(baudRate, (byte) bArr.length, (byte) 0, bytes2Read, uartPackets);
+        byte[] luciuartpacket = LuciSyncReadUartPacket(
+            baudRate,
+            (byte) bArr.length,
+            (byte) 0,
+            bytes2Read,
+            uartPackets
+        );
         Log.d("luciuartpacket", Arrays.toString(luciuartpacket));
-        byte[] lucipacket = LUCI_createPacket(254, 1, luciuartpacket, (byte[]) null);
+        byte[] lucipacket = LUCI_createPacket(
+            254,
+            1,
+            luciuartpacket,
+            (byte[]) null
+        );
         this.checkLatest = false;
-        new sendAndReceiveMessageBytes().execute(new byte[][]{lucipacket});
+        new sendAndReceiveMessageBytes().execute(new byte[][] { lucipacket });
         while (!this.checkLatest) {
             try {
                 Thread.sleep(100);
@@ -189,11 +273,18 @@ public class RobotCom {
                 e.printStackTrace();
             }
         }
-        Log.d("Latest Bytes Received", Arrays.toString(this.LatestReceivedBytes));
+        Log.d(
+            "Latest Bytes Received",
+            Arrays.toString(this.LatestReceivedBytes)
+        );
         List<byte[]> receivedPackets = new ArrayList<>();
         int k2 = -1;
         try {
-            k2 = new String(this.LatestReceivedBytes, "US-ASCII").indexOf(new String(new byte[]{0, 0, 2, 0, -2, 0}, "US-ASCII")) + 10;
+            k2 =
+                new String(this.LatestReceivedBytes, "US-ASCII").indexOf(
+                    new String(new byte[] { 0, 0, 2, 0, -2, 0 }, "US-ASCII")
+                ) +
+                10;
         } catch (UnsupportedEncodingException e2) {
             e2.printStackTrace();
         }
@@ -204,7 +295,13 @@ public class RobotCom {
                     int k4 = k3 + 1;
                     int k5 = k4 + 1;
                     byte[] tempbytes = new byte[this.LatestReceivedBytes[k4]];
-                    System.arraycopy(this.LatestReceivedBytes, k5, tempbytes, 0, tempbytes.length);
+                    System.arraycopy(
+                        this.LatestReceivedBytes,
+                        k5,
+                        tempbytes,
+                        0,
+                        tempbytes.length
+                    );
                     receivedPackets.add(tempbytes);
                     k3 = tempbytes.length + k5;
                 }
@@ -214,8 +311,13 @@ public class RobotCom {
                 while (true) {
                     int i3 = i;
                     if (i3 < receivedPackets.size()) {
-                        double val = (double) ((receivedPackets.get(i3)[17] & 255) + ((receivedPackets.get(i3)[18] & 255) << 8));
-                        if (motorTypes[i3] == this.MOTORTYPES.AX12 || motorTypes[i3] == this.MOTORTYPES.AX18) {
+                        double val = (double) ((receivedPackets.get(i3)[17] &
+                                255) +
+                            ((receivedPackets.get(i3)[18] & 255) << 8));
+                        if (
+                            motorTypes[i3] == this.MOTORTYPES.AX12 ||
+                            motorTypes[i3] == this.MOTORTYPES.AX18
+                        ) {
                             positions[i3] = (300.0d * val) / 1023.0d;
                         } else {
                             positions[i3] = (360.0d * val) / 4095.0d;
@@ -235,96 +337,298 @@ public class RobotCom {
 
     /* access modifiers changed from: protected */
     public byte[] readPacketAxMx(byte id) {
-        return new byte[]{-1, -1, id, 4, 2, 24, 20, (byte) (255 - (((byte) ((((id + 4) + 2) + 24) + 20)) & 255))};
+        return new byte[] {
+            -1,
+            -1,
+            id,
+            4,
+            2,
+            24,
+            20,
+            (byte) (255 - (((byte) ((((id + 4) + 2) + 24) + 20)) & 255)),
+        };
     }
 
     public void readSingleAxMx(byte id, int motorType, int baudRate) {
-        byte[] lucipacket = LUCI_createPacket(254, 1, LuciSingleReadUartPacket(baudRate, (byte) 26, readPacketAxMx(id)), (byte[]) null);
-        new sendAndReceiveMessageBytes().execute(new byte[][]{lucipacket});
+        byte[] lucipacket = LUCI_createPacket(
+            254,
+            1,
+            LuciSingleReadUartPacket(baudRate, (byte) 26, readPacketAxMx(id)),
+            (byte[]) null
+        );
+        new sendAndReceiveMessageBytes().execute(new byte[][] { lucipacket });
         try {
             Thread.sleep(300);
         } catch (InterruptedException e) {
             e.printStackTrace();
         }
-        Log.d("Latest Bytes Received", Arrays.toString(this.LatestReceivedBytes));
+        Log.d(
+            "Latest Bytes Received",
+            Arrays.toString(this.LatestReceivedBytes)
+        );
         try {
-            new String(this.LatestReceivedBytes, "US-ASCII").indexOf(new String(new byte[]{0, 0, 2, 0, -2, 0}, "US-ASCII"));
+            new String(this.LatestReceivedBytes, "US-ASCII").indexOf(
+                new String(new byte[] { 0, 0, 2, 0, -2, 0 }, "US-ASCII")
+            );
         } catch (UnsupportedEncodingException e2) {
             e2.printStackTrace();
         }
     }
 
     public void writeEnableSyncAxMx(byte[] ids, byte[] enables, long baudRate) {
-        byte[][] datas = (byte[][]) Array.newInstance(byte.class, new int[]{ids.length, 1});
+        Log.d("MotorDebug", "=== writeEnableSyncAxMx START ===");
+        Log.d("MotorDebug", "IDs: " + Arrays.toString(ids));
+        Log.d("MotorDebug", "Enables: " + Arrays.toString(enables));
+        Log.d("MotorDebug", "Baudrate: " + baudRate);
+
+        byte[][] datas = (byte[][]) Array.newInstance(
+            byte.class,
+            new int[] { ids.length, 1 }
+        );
         for (int i = 0; i < ids.length; i++) {
             datas[i][0] = enables[i];
+            Log.d(
+                "MotorDebug",
+                "Motor " + ids[i] + " enable data: " + enables[i]
+            );
         }
-        new sendMessageBytes().execute(new byte[][]{LUCI_createPacket(254, 0, LUCI_WriteUARTPacket(baudRate, syncWriteAxMxPacket(1, 24, ids, datas)), (byte[]) null)});
+
+        byte[] syncPacket = syncWriteAxMxPacket(1, 24, ids, datas);
+        Log.d("MotorDebug", "Enable sync packet: " + bytesToHex(syncPacket));
+
+        byte[] uartPacket = LUCI_WriteUARTPacket(baudRate, syncPacket);
+        Log.d("MotorDebug", "Enable UART packet: " + bytesToHex(uartPacket));
+
+        byte[] finalPacket = LUCI_createPacket(
+            254,
+            0,
+            uartPacket,
+            (byte[]) null
+        );
+        Log.d(
+            "MotorDebug",
+            "Enable final LUCI packet: " + bytesToHex(finalPacket)
+        );
+        Log.d("MotorDebug", "=== writeEnableSyncAxMx END ===");
+
+        new sendMessageBytes().execute(new byte[][] { finalPacket });
     }
 
-    public void writeDegreesSyncAxMx(byte[] ids, byte[] motortypes, double[] degrees, double[] rpms, long baudRate) {
+    public void writeDegreesSyncAxMx(
+        byte[] ids,
+        byte[] motortypes,
+        double[] degrees,
+        double[] rpms,
+        long baudRate
+    ) {
         byte[] bArr = ids;
-        byte[][] datas = (byte[][]) Array.newInstance(byte.class, new int[]{bArr.length, 4});
+        Log.d("MotorDebug", "=== writeDegreesSyncAxMx START ===");
+        Log.d("MotorDebug", "IDs: " + Arrays.toString(bArr));
+        Log.d("MotorDebug", "Motor types: " + Arrays.toString(motortypes));
+        Log.d("MotorDebug", "Degrees: " + Arrays.toString(degrees));
+        Log.d("MotorDebug", "RPMs: " + Arrays.toString(rpms));
+        Log.d("MotorDebug", "Baudrate: " + baudRate);
+
+        byte[][] datas = (byte[][]) Array.newInstance(
+            byte.class,
+            new int[] { bArr.length, 4 }
+        );
         for (int i = 0; i < bArr.length; i++) {
-            if (motortypes[i] == this.MOTORTYPES.AX12 || motortypes[i] == this.MOTORTYPES.AX18) {
-                byte[] goalPosBytes = getLHbytes((int) ((degrees[i] / 300.0d) * 1023.0d));
-                byte[] goalVelBytes = getLHbytes((int) ((rpms[i] / 114.0d) * 1023.0d));
+            if (
+                motortypes[i] == this.MOTORTYPES.AX12 ||
+                motortypes[i] == this.MOTORTYPES.AX18
+            ) {
+                int positionValue = (int) ((degrees[i] / 300.0d) * 1023.0d);
+                int velocityValue = (int) ((rpms[i] / 114.0d) * 1023.0d);
+                Log.d(
+                    "MotorDebug",
+                    "AX Motor " +
+                        i +
+                        " - Position value: " +
+                        positionValue +
+                        ", Velocity value: " +
+                        velocityValue
+                );
+
+                byte[] goalPosBytes = getLHbytes(positionValue);
+                byte[] goalVelBytes = getLHbytes(velocityValue);
                 datas[i][0] = goalPosBytes[0];
                 datas[i][1] = goalPosBytes[1];
                 datas[i][2] = goalVelBytes[0];
                 datas[i][3] = goalVelBytes[1];
-            } else if (motortypes[i] == this.MOTORTYPES.MX28 || motortypes[i] == this.MOTORTYPES.MX64 || motortypes[i] == this.MOTORTYPES.MX106) {
-                byte[] goalPosBytes2 = getLHbytes((int) ((degrees[i] / 360.0d) * 4095.0d));
-                byte[] goalVelBytes2 = getLHbytes((int) ((rpms[i] / 117.0d) * 1023.0d));
+            } else if (
+                motortypes[i] == this.MOTORTYPES.MX28 ||
+                motortypes[i] == this.MOTORTYPES.MX64 ||
+                motortypes[i] == this.MOTORTYPES.MX106
+            ) {
+                int positionValue = (int) ((degrees[i] / 360.0d) * 4095.0d);
+                int velocityValue = (int) ((rpms[i] / 117.0d) * 1023.0d);
+                Log.d(
+                    "MotorDebug",
+                    "MX Motor " +
+                        i +
+                        " - Position value: " +
+                        positionValue +
+                        ", Velocity value: " +
+                        velocityValue
+                );
+
+                byte[] goalPosBytes2 = getLHbytes(positionValue);
+                byte[] goalVelBytes2 = getLHbytes(velocityValue);
                 datas[i][0] = goalPosBytes2[0];
                 datas[i][1] = goalPosBytes2[1];
                 datas[i][2] = goalVelBytes2[0];
                 datas[i][3] = goalVelBytes2[1];
             }
+            Log.d(
+                "MotorDebug",
+                "Motor " + i + " data: " + bytesToHex(datas[i])
+            );
         }
-        new sendMessageBytes().execute(new byte[][]{LUCI_createPacket(254, 0, LUCI_WriteUARTPacket(baudRate, syncWriteAxMxPacket(4, 30, bArr, datas)), (byte[]) null)});
+
+        byte[] syncPacket = syncWriteAxMxPacket(4, 30, bArr, datas);
+        Log.d("MotorDebug", "Sync write packet: " + bytesToHex(syncPacket));
+
+        byte[] uartPacket = LUCI_WriteUARTPacket(baudRate, syncPacket);
+        Log.d("MotorDebug", "UART packet: " + bytesToHex(uartPacket));
+
+        byte[] finalPacket = LUCI_createPacket(
+            254,
+            0,
+            uartPacket,
+            (byte[]) null
+        );
+        Log.d("MotorDebug", "Final LUCI packet: " + bytesToHex(finalPacket));
+        Log.d("MotorDebug", "=== writeDegreesSyncAxMx END ===");
+
+        new sendMessageBytes().execute(new byte[][] { finalPacket });
     }
 
     /* access modifiers changed from: package-private */
     public void request_video_connection() {
-        byte[] lucipacket = LUCI_createPacket(259, 0, new byte[]{0}, (byte[]) null);
-        new sendMessageBytes().execute(new byte[][]{lucipacket});
+        byte[] lucipacket = LUCI_createPacket(
+            259,
+            0,
+            new byte[] { 0 },
+            (byte[]) null
+        );
+        new sendMessageBytes().execute(new byte[][] { lucipacket });
     }
 
     /* access modifiers changed from: package-private */
-    public double map(double x, double in_min, double in_max, double out_min, double out_max) {
-        return (((x - in_min) * (out_max - out_min)) / (in_max - in_min)) + out_min;
+    public double map(
+        double x,
+        double in_min,
+        double in_max,
+        double out_min,
+        double out_max
+    ) {
+        return (
+            (((x - in_min) * (out_max - out_min)) / (in_max - in_min)) + out_min
+        );
     }
 
     /* access modifiers changed from: package-private */
-    public void setMotorPWM(MotorandLED motorandLED, byte direction, int velocity) {
+    public void setMotorPWM(
+        MotorandLED motorandLED,
+        byte direction,
+        int velocity
+    ) {
         MotorandLED motorandLED2 = motorandLED;
         byte b = direction;
         int i = velocity;
         motorandLED2.set_dir(b, (byte) 1);
-        motorandLED2.set_vel((byte) ((int) map((double) i, 0.0d, 100.0d, 30.0d, 100.0d)), (byte) 1);
+        motorandLED2.set_vel(
+            (byte) ((int) map((double) i, 0.0d, 100.0d, 30.0d, 100.0d)),
+            (byte) 1
+        );
         motorandLED2.set_dir(b, (byte) 2);
-        motorandLED2.set_vel((byte) ((int) map((double) i, 0.0d, 100.0d, 30.0d, 100.0d)), (byte) 2);
+        motorandLED2.set_vel(
+            (byte) ((int) map((double) i, 0.0d, 100.0d, 30.0d, 100.0d)),
+            (byte) 2
+        );
         byte[] dataTosend = motorandLED.send_data();
         byte[] luciPacket = new byte[(dataTosend.length + 10)];
-        System.arraycopy(new byte[]{0, 0, 2, -2, 0, 0, 0, 0, (byte) dataTosend.length, 0}, 0, luciPacket, 0, 10);
+        System.arraycopy(
+            new byte[] { 0, 0, 2, -2, 0, 0, 0, 0, (byte) dataTosend.length, 0 },
+            0,
+            luciPacket,
+            0,
+            10
+        );
         System.arraycopy(dataTosend, 0, luciPacket, 10, dataTosend.length);
-        new sendMessageBytes().executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, new byte[][]{luciPacket});
+        new sendMessageBytes().executeOnExecutor(
+            AsyncTask.THREAD_POOL_EXECUTOR,
+            new byte[][] { luciPacket }
+        );
     }
 
     public void setOutput(int gpio) {
-        new sendMessageBytes().execute(new byte[][]{new byte[]{0, 0, 2, -2, 0, 0, 0, 0, 9, 0, 3, 6, 0, 0, 0, 0, 1, (byte) gpio, 1}});
+        new sendMessageBytes().execute(
+            new byte[][] {
+                new byte[] {
+                    0,
+                    0,
+                    2,
+                    -2,
+                    0,
+                    0,
+                    0,
+                    0,
+                    9,
+                    0,
+                    3,
+                    6,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    (byte) gpio,
+                    1,
+                },
+            }
+        );
     }
 
     public void setGPIO(int gpio, int state) {
-        new sendMessageBytes().execute(new byte[][]{new byte[]{0, 0, 2, -2, 0, 0, 0, 0, 9, 0, 3, 4, 0, 0, 0, 1, 1, (byte) gpio, (byte) state}});
+        new sendMessageBytes().execute(
+            new byte[][] {
+                new byte[] {
+                    0,
+                    0,
+                    2,
+                    -2,
+                    0,
+                    0,
+                    0,
+                    0,
+                    9,
+                    0,
+                    3,
+                    4,
+                    0,
+                    0,
+                    0,
+                    1,
+                    1,
+                    (byte) gpio,
+                    (byte) state,
+                },
+            }
+        );
     }
 
-    public byte[] LUCI_createPacket(int mbnum, int mode, byte[] packet0, byte[] packet1) {
+    public byte[] LUCI_createPacket(
+        int mbnum,
+        int mode,
+        byte[] packet0,
+        byte[] packet1
+    ) {
         int i = mode;
         byte[] bArr = packet0;
         if (i == 4 || i == 5) {
-            return new byte[]{0, 0, 2};
+            return new byte[] { 0, 0, 2 };
         }
         byte[] packet0lenbytes = getLHbytes(bArr.length);
         byte[] packet1lenbytes = getLHbytes(0);
@@ -332,13 +636,37 @@ public class RobotCom {
         int LuciLength = bArr.length + 0 + 5;
         byte[] lucilengthbytes = getLHbytes(LuciLength);
         byte[] LUCI_packet = new byte[(LuciLength + 10)];
-        System.arraycopy(new byte[]{0, 0, 2, mbnumbytes[0], mbnumbytes[1], 0, 0, 0, lucilengthbytes[0], lucilengthbytes[1], (byte) i, packet0lenbytes[0], packet0lenbytes[1], packet1lenbytes[0], packet1lenbytes[1]}, 0, LUCI_packet, 0, 15);
+        System.arraycopy(
+            new byte[] {
+                0,
+                0,
+                2,
+                mbnumbytes[0],
+                mbnumbytes[1],
+                0,
+                0,
+                0,
+                lucilengthbytes[0],
+                lucilengthbytes[1],
+                (byte) i,
+                packet0lenbytes[0],
+                packet0lenbytes[1],
+                packet1lenbytes[0],
+                packet1lenbytes[1],
+            },
+            0,
+            LUCI_packet,
+            0,
+            15
+        );
         System.arraycopy(bArr, 0, LUCI_packet, 15, bArr.length);
         return LUCI_packet;
     }
 
     public byte[] LUCI_WriteUARTPacket(long baudRate, byte[] uartPacket) {
-        int bIndex = Arrays.asList(this.BAUDRATES).indexOf(Long.valueOf(baudRate));
+        int bIndex = Arrays.asList(this.BAUDRATES).indexOf(
+            Long.valueOf(baudRate)
+        );
         byte[] luciuartpacket = new byte[(uartPacket.length + 2)];
         System.arraycopy(uartPacket, 0, luciuartpacket, 2, uartPacket.length);
         luciuartpacket[0] = 0;
@@ -346,23 +674,85 @@ public class RobotCom {
         return luciuartpacket;
     }
 
-    public byte[] syncWriteAxMxPacket(int lenofdata, int startaddress, byte[] ids, byte[][] datas) {
+    public byte[] syncWriteAxMxPacket(
+        int lenofdata,
+        int startaddress,
+        byte[] ids,
+        byte[][] datas
+    ) {
+        Log.d(
+            "MotorDebug",
+            "Creating sync write packet - Length: " +
+                lenofdata +
+                ", Address: " +
+                startaddress
+        );
+
         int len = ((lenofdata + 1) * ids.length) + 4;
         byte[] sync_packet = new byte[(len + 4)];
-        System.arraycopy(new byte[]{-1, -1, -2, (byte) len, -125, (byte) startaddress, (byte) lenofdata}, 0, sync_packet, 0, 7);
+        System.arraycopy(
+            new byte[] {
+                -1,
+                -1,
+                -2,
+                (byte) len,
+                -125,
+                (byte) startaddress,
+                (byte) lenofdata,
+            },
+            0,
+            sync_packet,
+            0,
+            7
+        );
         int crc = len + 254 + 131 + startaddress + lenofdata;
+
+        Log.d(
+            "MotorDebug",
+            "Initial header: " + bytesToHex(Arrays.copyOf(sync_packet, 7))
+        );
+        Log.d("MotorDebug", "Initial CRC: " + crc);
+
         int j = 0;
         while (j < ids.length) {
             sync_packet[((lenofdata + 1) * j) + 7] = ids[j];
             int crc2 = crc + ids[j];
+            Log.d(
+                "MotorDebug",
+                "Added ID " +
+                    ids[j] +
+                    " at position " +
+                    (((lenofdata + 1) * j) + 7)
+            );
+
             for (int k = 0; k < lenofdata; k++) {
                 sync_packet[((lenofdata + 1) * j) + 7 + k + 1] = datas[j][k];
                 crc2 += datas[j][k];
+                Log.d(
+                    "MotorDebug",
+                    "Added data " +
+                        datas[j][k] +
+                        " at position " +
+                        (((lenofdata + 1) * j) + 7 + k + 1)
+                );
             }
             j++;
             crc = crc2;
         }
-        sync_packet[(((lenofdata + 1) * ids.length) + 8) - 1] = (byte) (255 - (crc & 255));
+
+        byte checksum = (byte) (255 - (crc & 255));
+        sync_packet[(((lenofdata + 1) * ids.length) + 8) - 1] = checksum;
+        Log.d("MotorDebug", "Final CRC: " + crc + ", Checksum: " + checksum);
+        Log.d("MotorDebug", "Complete sync packet: " + bytesToHex(sync_packet));
+
         return sync_packet;
+    }
+
+    private String bytesToHex(byte[] bytes) {
+        StringBuilder hex = new StringBuilder();
+        for (byte b : bytes) {
+            hex.append(String.format("%02X ", b));
+        }
+        return hex.toString().trim();
     }
 }

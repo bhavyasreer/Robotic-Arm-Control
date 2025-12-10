@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="16dp">
+
+    <Button
+        android:id="@+id/bt_connect"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Connect"
+        app:layout_constraintTop_toTopOf="parent"
+
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <TextView
+        android:id="@+id/tv_motorId"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Motor ID"
+        app:layout_constraintTop_toTopOf="@+id/bt_connect"
+        app:layout_constraintBottom_toBottomOf="@+id/bt_connect"
+        app:layout_constraintStart_toEndOf="@+id/bt_connect"
+        android:layout_marginStart="16dp" />
+
+    <EditText
+        android:id="@+id/et_motorId"
+        android:layout_width="60dp"
+        android:layout_height="wrap_content"
+        android:inputType="number"
+        android:text="1"
+        app:layout_constraintTop_toTopOf="@+id/bt_connect"
+        app:layout_constraintBottom_toBottomOf="@+id/bt_connect"
+        app:layout_constraintStart_toEndOf="@+id/tv_motorId"
+        android:layout_marginStart="8dp" />
+
+    <TextView
+        android:id="@+id/tv_motorType"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Type"
+        app:layout_constraintTop_toTopOf="@+id/bt_connect"
+        app:layout_constraintBottom_toBottomOf="@+id/bt_connect"
+        app:layout_constraintStart_toEndOf="@+id/et_motorId"
+        android:layout_marginStart="16dp" />
+
+    <Spinner
+        android:id="@+id/sp_motorType"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:layout_constraintTop_toTopOf="@+id/bt_connect"
+        app:layout_constraintBottom_toBottomOf="@+id/bt_connect"
+        app:layout_constraintStart_toEndOf="@+id/tv_motorType"
+        android:layout_marginStart="8dp" />
+
+    <Button
+        android:id="@+id/bt_test"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Send Test"
+        android:enabled="false"
+        android:layout_marginTop="16dp"
+        app:layout_constraintTop_toBottomOf="@+id/bt_connect"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <Button
+        android:id="@+id/bt_enable"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Enable Motor"
+        android:enabled="false"
+        android:layout_marginStart="16dp"
+        app:layout_constraintTop_toTopOf="@+id/bt_test"
+        app:layout_constraintBottom_toBottomOf="@+id/bt_test"
+        app:layout_constraintStart_toEndOf="@+id/bt_test" />
+
+    <TextView
+        android:id="@+id/tv_connectionStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Status: Disconnected"
+        android:textColor="@android:color/holo_red_dark"
+        android:layout_marginTop="16dp"
+        app:layout_constraintTop_toBottomOf="@+id/bt_test"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <TextView
+        android:id="@+id/tv_angleLabel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Angle: 180°"
+        android:layout_marginTop="16dp"
+        app:layout_constraintTop_toBottomOf="@+id/tv_connectionStatus"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <SeekBar
+        android:id="@+id/sb_angle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:max="300"
+        android:progress="180"
+        app:layout_constraintTop_toBottomOf="@+id/tv_angleLabel"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <ScrollView
+        android:id="@+id/sv_debug"
+        android:layout_width="0dp"
+        android:layout_height="200dp"
+        android:layout_marginTop="16dp"
+        android:background="#F0F0F0"
+        app:layout_constraintTop_toBottomOf="@+id/sb_angle"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <TextView
+            android:id="@+id/tv_debugLog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Debug Log:\n"
+            android:textSize="10sp"
+            android:fontFamily="monospace"
+            android:padding="8dp" />
+    </ScrollView>
+
+
+
+
+</androidx.constraintlayout.widget.ConstraintLayout>
